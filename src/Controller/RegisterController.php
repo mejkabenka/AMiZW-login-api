@@ -6,7 +6,6 @@ use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
@@ -30,9 +29,15 @@ final class RegisterController
         $email = $data['email'] ?? null;
         $plainPassword = $data['password'] ?? null;
 
-        // Ocena 2: minimum walidacja (czy pola są)
+        // Ocena 2: minimum (czy pola są)
+        if (!is_string($email) || !is_string($plainPassword)) {
+            return new JsonResponse(['error' => 'email i password są wymagane'], 400);
+        }
 
         // TODO (ocena 4): jeśli hasło < 8 znaków -> 422
+        if (mb_strlen($plainPassword) < 8) {
+            return new JsonResponse(['error' => 'Hasło musi mieć min. 8 znaków'], 422);
+        }
 
         $user = new User();
         $user->setEmail($email);
@@ -40,16 +45,17 @@ final class RegisterController
         $user->setRoles(['ROLE_USER']);
 
         // Ocena 4: walidacje encji (email format, unique entity)
-//        if (count($errors) > 0) {
-//            return new JsonResponse(['error' => (string) $errors[0]->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
-//        }
+        $errors = $validator->validate($user);
+        if (count($errors) > 0) {
+            return new JsonResponse(['error' => (string) $errors[0]->getMessage()], 422);
+        }
 
         try {
             $em->persist($user);
             $em->flush();
         } catch (\Throwable $e) {
             // TODO (ocena 4): duplicate email -> 409
-
+            return new JsonResponse(['error' => 'Email jest już zajęty'], 409);
         }
 
         return new JsonResponse(['status' => 'created'], Response::HTTP_CREATED);
